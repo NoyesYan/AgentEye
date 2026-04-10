@@ -23,9 +23,7 @@
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "resizable": false,
-        "center": false,
-        "x": 760,
-        "y": 0,
+        "center": true,
         "backgroundColor": "#00000000"
       }
     ],

@@ -183,6 +183,22 @@ async fn send_ws_response(
 #[tauri::command]
 async fn resize_window(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
     let window = app.get_webview_window("main").ok_or("window not found")?;
+
+    // Adjust horizontal position to maintain center when width changes
+    if let (Ok(old_size), Ok(pos), Ok(scale)) = (
+        window.outer_size(),
+        window.outer_position(),
+        window.scale_factor(),
+    ) {
+        let old_w = old_size.width as f64 / scale;
+        if (old_w - width).abs() > 1.0 {
+            let dx = (old_w - width) / 2.0;
+            let new_x = (pos.x as f64 / scale) + dx;
+            let new_y = pos.y as f64 / scale;
+            let _ = window.set_position(tauri::LogicalPosition::new(new_x as i32, new_y as i32));
+        }
+    }
+
     window
         .set_size(tauri::LogicalSize::new(width, height))
         .map_err(|e| e.to_string())?;
@@ -404,7 +420,7 @@ pub fn run() {
                     let _ = window.set_position(tauri::LogicalPosition::new(x, y));
                 } else if let Ok(Some(monitor)) = window.primary_monitor() {
                     let screen_w = monitor.size().width as f64 / monitor.scale_factor();
-                    let x = ((screen_w - 500.0) / 2.0) as i32;
+                    let x = ((screen_w - 340.0) / 2.0) as i32;
                     let _ = window.set_position(tauri::LogicalPosition::new(x, 0));
                 }
 

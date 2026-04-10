@@ -2,27 +2,47 @@
 
 ## Project Overview
 
-AgentEye is a Windows "Dynamic Island"-style always-on-top floating indicator for Vibecoding workflows. It receives real-time status updates from background CLI tools or AI Agents (via WebSocket on `localhost:14141`) and displays them as a smooth-morphing, mouse-pass-through widget.
+AgentEye is a Windows "Dynamic Island"-style always-on-top floating indicator for Vibecoding workflows. Modeled after [vibe-island](https://github.com/VoidChecksum/vibe-island), it monitors multiple AI agent sessions via Named Pipe (`\\.\pipe\agenteye`) and WebSocket (`localhost:14141`), displaying them as a smooth-morphing, mouse-pass-through widget.
 
-Key states: **idling → thinking → executing → success / error / action (needs human input)**.
+Session states: **active → idle → inProgress → waitingForApproval → waitingForAnswer → completed**.
 
 ## Tech Stack
 
-- **Tauri v2 (Rust)** — Window management (frameless, transparent, always-on-top, click-through), WebSocket server backend
-- **React + TypeScript** — Frontend UI
-- **Framer Motion** — Spring-based animations for Dynamic Island morphing
-- **pnpm** — Package manager
+- **Tauri v2 (Rust)** — Window management (frameless, transparent, always-on-top, click-through), Named Pipe + WebSocket servers
+- **React + TypeScript** — Frontend UI with Zustand state management
+- **Tailwind CSS v4 + Framer Motion** — Styling and spring-based animations
+- **pnpm** — Package manager (monorepo with `packages/mcp-server`)
 
 ## Architecture
 
 ```
-CLI/Agent → WebSocket (JSON) → Rust Backend → Tauri Event → React → State Machine → Framer Motion UI
+AI Tool → hook.py → Named Pipe (Win) → SessionStore (Arc<Mutex>) → Tauri Event → Zustand → React UI
+MCP Client → WebSocket (legacy compat) ─┘
 ```
 
-- `src-tauri/src/lib.rs` — Tauri setup, WebSocket server (tokio-tungstenite on port 14141), Tauri commands for window resize and cursor passthrough
-- `src/App.tsx` — Main React component: listens for `agent-state` Tauri events, manages state, syncs window size
-- `src/components/DynamicIsland.tsx` — Animated UI container with per-state sub-components
-- `src/types.ts` — Shared TypeScript types (`AgentState`, `AgentPayload`)
+### Rust Backend (`src-tauri/src/`)
+- `lib.rs` — App entry point, Tauri commands, system tray, global shortcuts, server spawning
+- `sessions/mod.rs` — Multi-session state machine (`Session`, `SessionStore`, `PendingPermission`)
+- `socket/mod.rs` — Named Pipe server (`\\.\pipe\agenteye`) + WebSocket server (port 14141)
+- `config/mod.rs` — Persistent config (`%APPDATA%/AgentEye/config.json`)
+- `sound/mod.rs` — Audio playback (rodio)
+- `hooks/mod.rs` — Hook installer (Python scripts for Claude/Codex/Gemini/Cursor)
+- `platform/mod.rs` — Windows-specific: terminal focus, process detection
+
+### React Frontend (`src/`)
+- `components/notch/NotchPanel.tsx` — Main floating panel (compact pill + expanded view)
+- `components/notch/CompactPill.tsx` — Always-visible status pill with session info
+- `components/notch/SessionRow.tsx` — Individual session display
+- `components/approval/ApprovalCard.tsx` — Permission approval UI (Allow/Deny/Always)
+- `components/settings/SettingsPanel.tsx` — 4-tab settings panel
+- `components/onboarding/OnboardingScreen.tsx` — First-run setup wizard
+- `store/useStore.ts` — Zustand store (sessions, config, UI state)
+- `types.ts` — TypeScript types (`Session`, `AppConfig`, `STATUS_COLORS`)
+
+### MCP Server (`packages/mcp-server/`)
+- `server.ts` — MCP tools (agenteye_status, agenteye_action, agenteye_dismiss)
+- `bridge.ts` — WebSocket bridge converting legacy MCP states → hook events
+- `install.ts` — Auto-register MCP server in Claude/Copilot configs
 
 ## Build & Run Commands
 
@@ -39,16 +59,30 @@ node scripts/simulate.mjs     # Run simulation to test all states
 - Code comments and commit messages in **English**
 - Use `tauri::async_runtime::spawn` (not `tokio::spawn`) for async tasks in Tauri setup
 - Window size must be synced via `invoke("resize_window", ...)` whenever the UI state changes
-- Mouse passthrough is toggled via `invoke("set_ignore_cursor", ...)` — enabled for passive states, disabled for interactive states (action, error)
+- Mouse passthrough is toggled via `invoke("set_ignore_cursor", ...)` — disabled for interactive states (approval, settings)
+- Permission approval uses `tokio::sync::oneshot::channel` to hold the pipe connection (5min timeout)
 
-## WebSocket API Protocol
+## IPC Protocol
 
+### Hook Events (Named Pipe / WebSocket)
 ```json
 {
-  "state": "thinking",            // idling | thinking | executing | action | success | error
-  "message": "Analyzing context", // Display text
-  "progress": null,               // 0-100 integer (executing state only)
-  "actionOptions": [],            // Button labels (action state only)
-  "log": ""                       // Detailed log (error state only)
+  "session_id": "uuid",
+  "hook_event_name": "SessionStart|PreToolUse|PostToolUse|PermissionRequest|Stop",
+  "cwd": "/path/to/project",
+  "tool_name": "bash",
+  "tool_input": { "command": "npm test" },
+  "_source": "claude"
+}
+```
+
+### Legacy MCP Payloads (backward-compatible via WebSocket)
+```json
+{
+  "state": "thinking",
+  "message": "Analyzing context",
+  "progress": null,
+  "actionOptions": [],
+  "log": ""
 }
 ```

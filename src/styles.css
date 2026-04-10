@@ -54,3 +54,8 @@ body {
   cursor: default;
   overflow: hidden;
 }
+
+/* Expanded content area — clip during animation, allow scroll at rest */
+.expanded-content {
+  overflow: hidden;
+}

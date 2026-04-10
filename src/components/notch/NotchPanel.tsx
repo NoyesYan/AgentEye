@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { motion, AnimatePresence } from "framer-motion";
@@ -75,21 +75,37 @@ export function NotchPanel() {
     return () => { unlisten?.(); };
   }, []);
 
-  // Sync window size with Rust backend
-  useEffect(() => {
+  // Sync window size using ResizeObserver for accurate height tracking
+  const syncWindowSize = useCallback(() => {
+    const el = panelRef.current;
+    if (!el) return;
     const w = expanded ? EXPANDED_W : COMPACT_W;
-    const contentH = panelRef.current?.scrollHeight ?? COMPACT_H;
-    const h = expanded ? Math.min(contentH + 16, MAX_EXPANDED_H) : COMPACT_H;
-
+    const h = expanded
+      ? Math.min(Math.ceil(el.scrollHeight) + 2, MAX_EXPANDED_H)
+      : COMPACT_H;
     invoke("resize_window", { width: w, height: h }).catch(() => {});
     invoke("set_ignore_cursor", { ignore: false }).catch(() => {});
-  }, [expanded, approvalSession, liveSessions.length]);
+  }, [expanded]);
+
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
+
+    const observer = new ResizeObserver(() => {
+      syncWindowSize();
+    });
+    observer.observe(el);
+
+    // Initial sync (covers state transitions)
+    syncWindowSize();
+
+    return () => observer.disconnect();
+  }, [syncWindowSize, showSettings]);
 
   return (
     <motion.div
       ref={panelRef}
       className="notch-panel"
-      data-tauri-drag-region
       layout
       initial={false}
       animate={{
@@ -101,14 +117,16 @@ export function NotchPanel() {
         borderRadius: expanded ? 20 : 24,
       }}
     >
-      {/* Compact pill — always visible */}
-      <CompactPill
-        sessionCount={liveSessions.length}
-        hasApproval={!!approvalSession}
-        expanded={expanded}
-        topSession={topSession}
-        onToggle={toggleExpanded}
-      />
+      {/* Compact pill — always visible, draggable */}
+      <div data-tauri-drag-region>
+        <CompactPill
+          sessionCount={liveSessions.length}
+          hasApproval={!!approvalSession}
+          expanded={expanded}
+          topSession={topSession}
+          onToggle={toggleExpanded}
+        />
+      </div>
 
       {/* Expanded content */}
       <AnimatePresence>
@@ -119,7 +137,7 @@ export function NotchPanel() {
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ type: "spring", stiffness: 300, damping: 25 }}
-            style={{ overflow: "hidden" }}
+            className="expanded-content"
           >
             {/* Onboarding (first run only) */}
             {firstRun ? (
@@ -135,7 +153,7 @@ export function NotchPanel() {
 
                 {/* Session list */}
                 {liveSessions.length > 0 ? (
-                  <div className="px-3 pb-2 flex flex-col gap-1.5 max-h-80 overflow-y-auto">
+                  <div className="px-3 pb-2 flex flex-col gap-1.5 max-h-72 overflow-y-auto">
                     {liveSessions.map((session) => (
                       <SessionRow key={session.id} session={session} />
                     ))}

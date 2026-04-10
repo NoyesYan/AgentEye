@@ -60,18 +60,6 @@ export interface GeneralConfig {
   staleSessionCleanupMinutes: number;
 }
 
-// ─── Legacy MCP compat ───
-
-export type AgentState = "idling" | "thinking" | "executing" | "action" | "success" | "error";
-
-export interface AgentPayload {
-  state: AgentState;
-  message: string;
-  progress?: number;
-  actionOptions?: string[];
-  log?: string;
-}
-
 // ─── UI Helpers ───
 
 export const SOURCE_LABELS: Record<string, string> = {
