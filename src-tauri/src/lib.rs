@@ -1,33 +1,34 @@
-use futures_util::{SinkExt, StreamExt};
-use serde::{Deserialize, Serialize};
-use std::net::SocketAddr;
+mod config;
+mod hooks;
+mod platform;
+mod sessions;
+mod socket;
+mod sound;
+
+use futures_util::SinkExt;
+use sessions::{PermissionResponse, SharedSessionStore};
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{
+    menu::{MenuBuilder, MenuItemBuilder},
+    tray::TrayIconBuilder,
+    AppHandle, Emitter, Manager,
+};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, ShortcutState};
-use tokio::net::TcpListener;
 use tokio::sync::Mutex;
-use tokio_tungstenite::{accept_async, tungstenite::Message};
+use tokio_tungstenite::tungstenite::Message;
+use tracing::info;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct AgentPayload {
-    state: String,
-    message: String,
-    progress: Option<u8>,
-    #[serde(rename = "actionOptions")]
-    action_options: Option<Vec<String>>,
-    log: Option<String>,
+// ─── App State ───
+
+pub struct AppState {
+    pub store: SharedSessionStore,
+    pub ws_connections: socket::WsConnections,
+    pub sound: sound::SoundManager,
+    pub config: Arc<Mutex<config::AppConfig>>,
 }
 
-type WsSink = futures_util::stream::SplitSink<
-    tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
-    Message,
->;
+// ─── Tauri Commands ───
 
-struct AppState {
-    ws_writer: Arc<Mutex<Option<WsSink>>>,
-}
-
-/// Toggle click-through (mouse passthrough) on the main window
 #[tauri::command]
 async fn set_ignore_cursor(app: AppHandle, ignore: bool) -> Result<(), String> {
     let window = app.get_webview_window("main").ok_or("window not found")?;
@@ -37,84 +38,170 @@ async fn set_ignore_cursor(app: AppHandle, ignore: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Send a response back through the active WebSocket connection
+#[tauri::command]
+async fn get_sessions(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<sessions::Session>, String> {
+    let store = state.store.lock().await;
+    Ok(store.get_sessions())
+}
+
+#[tauri::command]
+async fn approve_permission(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    session_id: String,
+    decision: String,
+) -> Result<(), String> {
+    let response = PermissionResponse {
+        behavior: decision,
+        reason: None,
+    };
+    let mut store = state.store.lock().await;
+    if store.resolve_permission(&session_id, response) {
+        let sessions = store.get_sessions();
+        drop(store);
+        let _ = app.emit("sessions-updated", &sessions);
+        // Play approval sound
+        state.sound.play("approval");
+        Ok(())
+    } else {
+        Err("No pending permission for this session".into())
+    }
+}
+
+#[tauri::command]
+async fn answer_question(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    session_id: String,
+    answer: serde_json::Value,
+) -> Result<(), String> {
+    let mut store = state.store.lock().await;
+    if store.resolve_question(&session_id, answer) {
+        let sessions = store.get_sessions();
+        drop(store);
+        let _ = app.emit("sessions-updated", &sessions);
+        Ok(())
+    } else {
+        Err("No pending question for this session".into())
+    }
+}
+
+#[tauri::command]
+async fn get_config(
+    state: tauri::State<'_, AppState>,
+) -> Result<config::AppConfig, String> {
+    let config = state.config.lock().await;
+    Ok(config.clone())
+}
+
+#[tauri::command]
+async fn update_config(
+    state: tauri::State<'_, AppState>,
+    new_config: config::AppConfig,
+) -> Result<(), String> {
+    config::save_config(&new_config)?;
+    let mut config = state.config.lock().await;
+    *config = new_config;
+    Ok(())
+}
+
+#[tauri::command]
+async fn install_hooks() -> Result<Vec<String>, String> {
+    hooks::install_all()
+}
+
+#[tauri::command]
+async fn detect_tools() -> Result<Vec<String>, String> {
+    Ok(hooks::detect_installed_tools())
+}
+
+#[tauri::command]
+async fn play_sound(
+    state: tauri::State<'_, AppState>,
+    name: String,
+) -> Result<(), String> {
+    state.sound.play(&name);
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_platform_info() -> Result<platform::PlatformInfo, String> {
+    Ok(platform::get_info())
+}
+
+#[tauri::command]
+async fn focus_terminal(pid: u32) -> Result<(), String> {
+    platform::focus_terminal(pid)
+}
+
+/// Send response back through a WebSocket connection (MCP compat)
 #[tauri::command]
 async fn send_ws_response(
     state: tauri::State<'_, AppState>,
     message: String,
 ) -> Result<(), String> {
-    let mut guard = state.ws_writer.lock().await;
-    if let Some(writer) = guard.as_mut() {
-        writer
-            .send(Message::Text(message.into()))
-            .await
-            .map_err(|e| e.to_string())?;
-        Ok(())
-    } else {
-        Err("No active WebSocket connection".into())
-    }
-}
-
-async fn start_ws_server(app: AppHandle, ws_writer: Arc<Mutex<Option<WsSink>>>) {
-    let addr: SocketAddr = "127.0.0.1:14141".parse().unwrap();
-    let listener = TcpListener::bind(&addr)
-        .await
-        .expect("Failed to bind WebSocket server");
-    println!("AgentEye WebSocket server listening on ws://{}", addr);
-
-    loop {
-        if let Ok((stream, peer)) = listener.accept().await {
-            let app_handle = app.clone();
-            let writer_ref = ws_writer.clone();
-            tokio::spawn(async move {
-                println!("New WebSocket connection from: {}", peer);
-                let ws_stream = match accept_async(stream).await {
-                    Ok(ws) => ws,
-                    Err(e) => {
-                        eprintln!("WebSocket handshake error: {}", e);
-                        return;
-                    }
-                };
-
-                let (write, mut read) = ws_stream.split();
-                *writer_ref.lock().await = Some(write);
-
-                while let Some(msg) = read.next().await {
-                    match msg {
-                        Ok(msg) if msg.is_text() => {
-                            let text = msg.into_text().unwrap_or_default();
-                            match serde_json::from_str::<AgentPayload>(&text) {
-                                Ok(payload) => {
-                                    let _ = app_handle.emit("agent-state", &payload);
-                                }
-                                Err(e) => {
-                                    eprintln!("Invalid JSON payload: {}", e);
-                                }
-                            }
-                        }
-                        Ok(msg) if msg.is_close() => break,
-                        Err(e) => {
-                            eprintln!("WebSocket error: {}", e);
-                            break;
-                        }
-                        _ => {}
-                    }
-                }
-
-                *writer_ref.lock().await = None;
-                println!("WebSocket connection closed: {}", peer);
-            });
+    let mut conns = state.ws_connections.lock().await;
+    // Send to all connections (broadcast)
+    let mut to_remove = Vec::new();
+    for (id, sink) in conns.iter_mut() {
+        if let Err(e) = sink.send(Message::Text(message.clone().into())).await {
+            tracing::warn!("Failed to send WS response to {id}: {e}");
+            to_remove.push(id.clone());
         }
     }
+    for id in to_remove {
+        conns.remove(&id);
+    }
+    Ok(())
 }
+
+#[tauri::command]
+async fn resize_window(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
+    let window = app.get_webview_window("main").ok_or("window not found")?;
+    window
+        .set_size(tauri::LogicalSize::new(width, height))
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+// ─── App Entry Point ───
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let ws_writer: Arc<Mutex<Option<WsSink>>> = Arc::new(Mutex::new(None));
-    let ws_writer_for_setup = ws_writer.clone();
+    // Initialize tracing
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::from_default_env()
+                .add_directive("agent_eye=info".parse().unwrap()),
+        )
+        .init();
+
+    info!("AgentEye starting up");
+
+    // Load config
+    let app_config = config::load_config();
+
+    // Create shared state
+    let store = sessions::new_shared_store();
+    let ws_connections = socket::new_ws_connections();
+    let sound_manager = sound::SoundManager::new();
+
+    let app_state = AppState {
+        store: store.clone(),
+        ws_connections: ws_connections.clone(),
+        sound: sound_manager,
+        config: Arc::new(Mutex::new(app_config)),
+    };
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![]),
+        ))
+        .plugin(tauri_plugin_positioner::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -133,28 +220,107 @@ pub fn run() {
                 })
                 .build(),
         )
-        .manage(AppState { ws_writer })
-        .invoke_handler(tauri::generate_handler![set_ignore_cursor, send_ws_response])
+        .manage(app_state)
+        .invoke_handler(tauri::generate_handler![
+            set_ignore_cursor,
+            get_sessions,
+            approve_permission,
+            answer_question,
+            get_config,
+            update_config,
+            install_hooks,
+            detect_tools,
+            play_sound,
+            get_platform_info,
+            focus_terminal,
+            send_ws_response,
+            resize_window,
+        ])
         .setup(move |app| {
-            // Register Ctrl+Shift+E global shortcut
+            // Register global shortcut
             app.global_shortcut().register("CmdOrCtrl+Shift+E").ok();
 
+            // Setup main window
             if let Some(window) = app.get_webview_window("main") {
-                // Force transparent background to prevent gray frame on Windows
                 let _ = window.set_background_color(Some(tauri::utils::config::Color(0, 0, 0, 0)));
                 let _ = window.set_ignore_cursor_events(true);
 
-                // Center the fixed-size window on primary monitor
+                // Position window at top-center
                 if let Ok(Some(monitor)) = window.primary_monitor() {
                     let screen_w = monitor.size().width as f64 / monitor.scale_factor();
-                    let x = ((screen_w - 400.0) / 2.0) as i32;
+                    let x = ((screen_w - 500.0) / 2.0) as i32;
                     let _ = window.set_position(tauri::LogicalPosition::new(x, 0));
                 }
             }
 
-            let app_handle = app.handle().clone();
-            tauri::async_runtime::spawn(start_ws_server(app_handle, ws_writer_for_setup));
+            // Build system tray
+            let toggle_item = MenuItemBuilder::with_id("toggle", "Toggle Panel")
+                .build(app)?;
+            let install_hooks_item =
+                MenuItemBuilder::with_id("install_hooks", "Install Hooks")
+                    .build(app)?;
+            let quit_item = MenuItemBuilder::with_id("quit", "Quit AgentEye")
+                .build(app)?;
 
+            let tray_menu = MenuBuilder::new(app)
+                .item(&toggle_item)
+                .separator()
+                .item(&install_hooks_item)
+                .separator()
+                .item(&quit_item)
+                .build()?;
+
+            let _tray = TrayIconBuilder::new()
+                .icon(app.default_window_icon().cloned().unwrap())
+                .menu(&tray_menu)
+                .tooltip("AgentEye")
+                .on_menu_event(move |app, event| match event.id().as_ref() {
+                    "toggle" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            if window.is_visible().unwrap_or(false) {
+                                let _ = window.hide();
+                            } else {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                            }
+                        }
+                    }
+                    "install_hooks" => {
+                        let _ = hooks::install_all();
+                    }
+                    "quit" => {
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .build(app)?;
+
+            // Start WebSocket server
+            let app_handle = app.handle().clone();
+            let store_for_ws = store.clone();
+            let ws_for_server = ws_connections.clone();
+            tauri::async_runtime::spawn(async move {
+                socket::start_ws_server(app_handle, store_for_ws, ws_for_server).await;
+            });
+
+            // Start Named Pipe server
+            let app_handle = app.handle().clone();
+            let store_for_pipe = store.clone();
+            tauri::async_runtime::spawn(async move {
+                socket::start_pipe_server(app_handle, store_for_pipe).await;
+            });
+
+            // Start session cleanup task
+            let store_for_cleanup = store.clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                    let mut store = store_for_cleanup.lock().await;
+                    store.cleanup_stale_sessions(chrono::Duration::minutes(15));
+                }
+            });
+
+            info!("AgentEye setup complete");
             Ok(())
         })
         .run(tauri::generate_context!())
