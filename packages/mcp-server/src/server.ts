@@ -1,0 +1,123 @@
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import { AgentEyeBridge } from "./bridge.js";
+
+export async function startServer() {
+  const bridge = new AgentEyeBridge();
+  await bridge.connect();
+
+  const server = new Server(
+    { name: "agenteye", version: "0.1.0" },
+    { capabilities: { tools: {} } },
+  );
+
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: [
+      {
+        name: "agenteye_status",
+        description:
+          "Update the AgentEye floating indicator. Call this to show the user what the AI agent is currently doing (thinking, executing, success, error).",
+        inputSchema: {
+          type: "object" as const,
+          properties: {
+            state: {
+              type: "string",
+              enum: ["thinking", "executing", "success", "error", "idling"],
+              description:
+                "Current agent state: thinking (analyzing), executing (running commands), success (task done), error (something failed), idling (dismiss)",
+            },
+            message: {
+              type: "string",
+              description: "Short status message shown in the indicator",
+            },
+            progress: {
+              type: "number",
+              minimum: 0,
+              maximum: 100,
+              description:
+                "Optional progress percentage (0-100), only used with 'executing' state",
+            },
+          },
+          required: ["state", "message"],
+        },
+      },
+      {
+        name: "agenteye_action",
+        description:
+          "Show an action dialog in the floating indicator and wait for the user to choose an option. Returns the user's choice. Use this when you need user confirmation or a decision.",
+        inputSchema: {
+          type: "object" as const,
+          properties: {
+            message: {
+              type: "string",
+              description: "The question or prompt to show the user",
+            },
+            options: {
+              type: "array",
+              items: { type: "string" },
+              description: "List of options for the user to choose from",
+            },
+          },
+          required: ["message", "options"],
+        },
+      },
+      {
+        name: "agenteye_dismiss",
+        description:
+          "Dismiss the floating indicator (set to idle state). Call this when the current task is complete.",
+        inputSchema: {
+          type: "object" as const,
+          properties: {},
+        },
+      },
+    ],
+  }));
+
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const { name, arguments: args } = request.params;
+
+    switch (name) {
+      case "agenteye_status": {
+        const a = args as { state: string; message: string; progress?: number };
+        await bridge.sendStatus(a.state, a.message, a.progress);
+        return {
+          content: [{ type: "text", text: `Status updated: ${a.state}` }],
+        };
+      }
+
+      case "agenteye_action": {
+        const a = args as { message: string; options: string[] };
+        const choice = await bridge.sendAction(a.message, a.options);
+        return {
+          content: [{ type: "text", text: `User chose: ${choice}` }],
+        };
+      }
+
+      case "agenteye_dismiss":
+        await bridge.sendStatus("idling", "");
+        return { content: [{ type: "text", text: "Dismissed" }] };
+
+      default:
+        throw new Error(`Unknown tool: ${name}`);
+    }
+  });
+
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+
+  // Cleanup on exit
+  process.on("SIGINT", async () => {
+    await bridge.disconnect();
+    await server.close();
+    process.exit(0);
+  });
+  process.on("SIGTERM", async () => {
+    await bridge.disconnect();
+    await server.close();
+    process.exit(0);
+  });
+}
