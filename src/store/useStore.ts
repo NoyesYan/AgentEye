@@ -10,6 +10,7 @@ interface AppStore {
   selectedSessionId: string | null;
   config: AppConfig | null;
   initialized: boolean;
+  firstRun: boolean;
 
   // Actions
   toggleExpanded: () => void;
@@ -20,6 +21,7 @@ interface AppStore {
   answerQuestion: (sessionId: string, answer: unknown) => Promise<void>;
   loadConfig: () => Promise<void>;
   updateConfig: (config: AppConfig) => Promise<void>;
+  completeOnboarding: () => void;
   init: () => Promise<() => void>;
 }
 
@@ -29,10 +31,15 @@ export const useStore = create<AppStore>((set, get) => ({
   selectedSessionId: null,
   config: null,
   initialized: false,
+  firstRun: false,
 
   toggleExpanded: () => set((s) => ({ expanded: !s.expanded })),
   setExpanded: (expanded) => set({ expanded }),
   selectSession: (id) => set({ selectedSessionId: id }),
+  completeOnboarding: () => {
+    set({ firstRun: false });
+    localStorage.setItem("agenteye-onboarded", "1");
+  },
 
   refreshSessions: async () => {
     try {
@@ -85,6 +92,12 @@ export const useStore = create<AppStore>((set, get) => ({
     // Load initial data
     await get().loadConfig();
     await get().refreshSessions();
+
+    // Check if this is first run
+    const onboarded = localStorage.getItem("agenteye-onboarded");
+    if (!onboarded) {
+      set({ firstRun: true, expanded: true });
+    }
 
     // Listen for real-time session updates from Rust backend
     const unlisten1 = await listen<Session[]>("sessions-updated", (event) => {

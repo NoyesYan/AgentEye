@@ -1,4 +1,5 @@
 import WebSocket from "ws";
+import { randomUUID } from "crypto";
 import { launchAgentEye } from "./launcher.js";
 
 const WS_URL = "ws://127.0.0.1:14141";
@@ -9,6 +10,7 @@ const MAX_RETRIES = 3;
 export class AgentEyeBridge {
   private ws: WebSocket | null = null;
   private actionResolve: ((choice: string) => void) | null = null;
+  private sessionId: string = randomUUID();
 
   async connect(): Promise<void> {
     // Try connecting to an already-running instance
@@ -79,13 +81,27 @@ export class AgentEyeBridge {
     progress?: number,
   ): Promise<void> {
     await this.ensureConnected();
-    this.ws!.send(JSON.stringify({ state, message, progress }));
+    // Send as hook event format for multi-session support
+    const hookEvent = stateToHookEvent(state, message, progress);
+    this.ws!.send(
+      JSON.stringify({
+        session_id: this.sessionId,
+        _source: "copilot",
+        ...hookEvent,
+      }),
+    );
   }
 
   async sendAction(message: string, options: string[]): Promise<string> {
     await this.ensureConnected();
+    // Fall back to legacy format for action (server handles both)
     this.ws!.send(
-      JSON.stringify({ state: "action", message, actionOptions: options }),
+      JSON.stringify({
+        state: "action",
+        message,
+        actionOptions: options,
+        session_id: this.sessionId,
+      }),
     );
 
     return new Promise((resolve) => {
@@ -101,10 +117,15 @@ export class AgentEyeBridge {
   }
 
   async disconnect(): Promise<void> {
-    // Send idling state before disconnecting
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       try {
-        this.ws.send(JSON.stringify({ state: "idling", message: "" }));
+        this.ws.send(
+          JSON.stringify({
+            session_id: this.sessionId,
+            hook_event_name: "Stop",
+            _source: "copilot",
+          }),
+        );
       } catch {
         // Best effort
       }
@@ -122,6 +143,44 @@ export class AgentEyeBridge {
     } catch {
       throw new Error("Not connected to AgentEye");
     }
+  }
+}
+
+function stateToHookEvent(
+  state: string,
+  message: string,
+  progress?: number,
+): Record<string, unknown> {
+  switch (state) {
+    case "thinking":
+      return {
+        hook_event_name: "SessionStart",
+        last_assistant_message: message,
+      };
+    case "executing":
+      return {
+        hook_event_name: "PreToolUse",
+        tool_name: "execute",
+        last_assistant_message: message,
+        ...(progress != null ? { progress } : {}),
+      };
+    case "success":
+      return {
+        hook_event_name: "PostToolUse",
+        last_assistant_message: message,
+      };
+    case "error":
+      return {
+        hook_event_name: "PostToolUse",
+        last_assistant_message: `Error: ${message}`,
+      };
+    case "idling":
+      return { hook_event_name: "Stop" };
+    default:
+      return {
+        hook_event_name: "SessionStart",
+        last_assistant_message: message,
+      };
   }
 }
 

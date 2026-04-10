@@ -6,6 +6,7 @@ import { CompactPill } from "./CompactPill";
 import { SessionRow } from "./SessionRow";
 import { ApprovalCard } from "../approval/ApprovalCard";
 import { SettingsPanel } from "../settings/SettingsPanel";
+import { OnboardingScreen } from "../onboarding/OnboardingScreen";
 
 const COMPACT_W = 340;
 const COMPACT_H = 56;
@@ -13,7 +14,7 @@ const EXPANDED_W = 420;
 const MAX_EXPANDED_H = 520;
 
 export function NotchPanel() {
-  const { sessions, expanded, setExpanded, toggleExpanded } = useStore();
+  const { sessions, expanded, setExpanded, toggleExpanded, firstRun, completeOnboarding } = useStore();
   const panelRef = useRef<HTMLDivElement>(null);
   const autoCollapseRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [showSettings, setShowSettings] = useState(false);
@@ -102,43 +103,50 @@ export function NotchPanel() {
             transition={{ type: "spring", stiffness: 300, damping: 25 }}
             style={{ overflow: "hidden" }}
           >
-            {/* Approval card (if any) */}
-            {approvalSession && (
-              <div className="px-3 pb-2">
-                <ApprovalCard session={approvalSession} />
-              </div>
-            )}
+            {/* Onboarding (first run only) */}
+            {firstRun ? (
+              <OnboardingScreen onComplete={completeOnboarding} />
+            ) : (
+              <>
+                {/* Approval card (if any) */}
+                {approvalSession && (
+                  <div className="px-3 pb-2">
+                    <ApprovalCard session={approvalSession} />
+                  </div>
+                )}
 
-            {/* Session list */}
-            {liveSessions.length > 0 ? (
-              <div className="px-3 pb-2 flex flex-col gap-1.5 max-h-80 overflow-y-auto">
-                {liveSessions.map((session) => (
-                  <SessionRow key={session.id} session={session} />
-                ))}
-              </div>
-            ) : !showSettings ? (
-              <div className="px-4 pb-3 text-center text-zinc-500 text-xs">
-                No active sessions — listening for agents...
-              </div>
-            ) : null}
+                {/* Session list */}
+                {liveSessions.length > 0 ? (
+                  <div className="px-3 pb-2 flex flex-col gap-1.5 max-h-80 overflow-y-auto">
+                    {liveSessions.map((session) => (
+                      <SessionRow key={session.id} session={session} />
+                    ))}
+                  </div>
+                ) : !showSettings ? (
+                  <div className="px-4 pb-3 text-center text-zinc-500 text-xs">
+                    No active sessions — listening for agents...
+                  </div>
+                ) : null}
 
-            {/* Settings panel */}
-            <AnimatePresence>
-              {showSettings && (
-                <SettingsPanel onClose={() => setShowSettings(false)} />
-              )}
-            </AnimatePresence>
+                {/* Settings panel */}
+                <AnimatePresence>
+                  {showSettings && (
+                    <SettingsPanel onClose={() => setShowSettings(false)} />
+                  )}
+                </AnimatePresence>
 
-            {/* Footer with settings toggle */}
-            {!showSettings && (
-              <div className="flex items-center justify-center px-3 pb-2">
-                <button
-                  onClick={() => setShowSettings(true)}
-                  className="text-zinc-600 hover:text-zinc-400 text-xs transition-colors flex items-center gap-1"
-                >
-                  <span>⚙</span> Settings
-                </button>
-              </div>
+                {/* Footer with settings toggle */}
+                {!showSettings && (
+                  <div className="flex items-center justify-center px-3 pb-2">
+                    <button
+                      onClick={() => setShowSettings(true)}
+                      className="text-zinc-600 hover:text-zinc-400 text-xs transition-colors flex items-center gap-1"
+                    >
+                      <span>⚙</span> Settings
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </motion.div>
         )}
