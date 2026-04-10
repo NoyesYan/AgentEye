@@ -39,6 +39,8 @@ export interface DisplayConfig {
   layout: string;
   showToolNames: boolean;
   showSessionTime: boolean;
+  windowX?: number | null;
+  windowY?: number | null;
 }
 
 export interface ShortcutConfig {

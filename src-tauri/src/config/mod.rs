@@ -43,6 +43,10 @@ pub struct DisplayConfig {
     pub show_tool_names: bool,
     #[serde(default = "default_true")]
     pub show_session_time: bool,
+    #[serde(default)]
+    pub window_x: Option<i32>,
+    #[serde(default)]
+    pub window_y: Option<i32>,
 }
 
 fn default_display() -> DisplayConfig {
@@ -52,6 +56,8 @@ fn default_display() -> DisplayConfig {
         layout: default_layout(),
         show_tool_names: true,
         show_session_time: true,
+        window_x: None,
+        window_y: None,
     }
 }
 

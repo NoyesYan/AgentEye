@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { motion, AnimatePresence } from "framer-motion";
 import { useStore } from "../../store/useStore";
 import { CompactPill } from "./CompactPill";
@@ -50,6 +51,19 @@ export function NotchPanel() {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, [expanded, setExpanded]);
+
+  // Save window position after drag (debounced)
+  const positionSaveRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen("tauri://move", () => {
+      if (positionSaveRef.current) clearTimeout(positionSaveRef.current);
+      positionSaveRef.current = setTimeout(() => {
+        invoke("save_window_position").catch(() => {});
+      }, 500);
+    }).then((fn) => { unlisten = fn; });
+    return () => { unlisten?.(); };
+  }, []);
 
   // Sync window size with Rust backend
   useEffect(() => {

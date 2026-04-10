@@ -167,6 +167,26 @@ async fn resize_window(app: AppHandle, width: f64, height: f64) -> Result<(), St
 }
 
 #[tauri::command]
+async fn save_window_position(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
+    let window = app.get_webview_window("main").ok_or("window not found")?;
+    let pos = window.outer_position().map_err(|e| e.to_string())?;
+    let scale = window
+        .scale_factor()
+        .map_err(|e| e.to_string())?;
+    let logical_x = (pos.x as f64 / scale) as i32;
+    let logical_y = (pos.y as f64 / scale) as i32;
+
+    let mut config = state.config.lock().await;
+    config.display.window_x = Some(logical_x);
+    config.display.window_y = Some(logical_y);
+    config::save_config(&config).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
 async fn approve_all(
     app: AppHandle,
     state: tauri::State<'_, AppState>,
@@ -311,6 +331,7 @@ pub fn run() {
             focus_terminal,
             send_ws_response,
             resize_window,
+            save_window_position,
         ])
         .setup(move |app| {
             // Register global shortcuts
@@ -322,8 +343,11 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_background_color(Some(tauri::utils::config::Color(0, 0, 0, 0)));
 
-                // Position window at top-center
-                if let Ok(Some(monitor)) = window.primary_monitor() {
+                // Restore saved position or default to top-center
+                let saved_config = config::load_config();
+                if let (Some(x), Some(y)) = (saved_config.display.window_x, saved_config.display.window_y) {
+                    let _ = window.set_position(tauri::LogicalPosition::new(x, y));
+                } else if let Ok(Some(monitor)) = window.primary_monitor() {
                     let screen_w = monitor.size().width as f64 / monitor.scale_factor();
                     let x = ((screen_w - 500.0) / 2.0) as i32;
                     let _ = window.set_position(tauri::LogicalPosition::new(x, 0));
