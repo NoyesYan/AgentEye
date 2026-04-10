@@ -55,7 +55,7 @@ async fn approve_permission(
     decision: String,
 ) -> Result<(), String> {
     let response = PermissionResponse {
-        behavior: decision,
+        behavior: decision.clone(),
         reason: None,
     };
     let mut store = state.store.lock().await;
@@ -65,6 +65,19 @@ async fn approve_permission(
         let _ = app.emit("sessions-updated", &sessions);
         // Play approval sound
         state.sound.play("approval");
+
+        // Send action_response to WebSocket clients (for MCP bridge compatibility)
+        let ws_msg = serde_json::json!({
+            "type": "action_response",
+            "session_id": session_id,
+            "choice": decision,
+        });
+        let msg_text = Message::Text(ws_msg.to_string().into());
+        let mut conns = state.ws_connections.lock().await;
+        for tx in conns.values_mut() {
+            let _ = tx.send(msg_text.clone()).await;
+        }
+
         Ok(())
     } else {
         Err("No pending permission for this session".into())
@@ -209,6 +222,7 @@ async fn approve_all(
         .map(|s| s.id.clone())
         .collect();
     let mut count = 0u32;
+    let mut approved_ids = Vec::new();
     for id in &pending_ids {
         let response = PermissionResponse {
             behavior: "allow".to_string(),
@@ -216,6 +230,7 @@ async fn approve_all(
         };
         if store.resolve_permission(id, response) {
             count += 1;
+            approved_ids.push(id.clone());
         }
     }
     if count > 0 {
@@ -223,6 +238,20 @@ async fn approve_all(
         drop(store);
         let _ = app.emit("sessions-updated", &sessions);
         state.sound.play("approval");
+
+        // Broadcast action_response to WebSocket clients
+        let mut conns = state.ws_connections.lock().await;
+        for sid in &approved_ids {
+            let ws_msg = serde_json::json!({
+                "type": "action_response",
+                "session_id": sid,
+                "choice": "allow",
+            });
+            let msg = Message::Text(ws_msg.to_string().into());
+            for tx in conns.values_mut() {
+                let _ = tx.send(msg.clone()).await;
+            }
+        }
     }
     Ok(count)
 }
@@ -240,6 +269,7 @@ async fn deny_all(
         .map(|s| s.id.clone())
         .collect();
     let mut count = 0u32;
+    let mut denied_ids = Vec::new();
     for id in &pending_ids {
         let response = PermissionResponse {
             behavior: "deny".to_string(),
@@ -247,12 +277,27 @@ async fn deny_all(
         };
         if store.resolve_permission(id, response) {
             count += 1;
+            denied_ids.push(id.clone());
         }
     }
     if count > 0 {
         let sessions = store.get_sessions();
         drop(store);
         let _ = app.emit("sessions-updated", &sessions);
+
+        // Broadcast action_response to WebSocket clients
+        let mut conns = state.ws_connections.lock().await;
+        for sid in &denied_ids {
+            let ws_msg = serde_json::json!({
+                "type": "action_response",
+                "session_id": sid,
+                "choice": "deny",
+            });
+            let msg = Message::Text(ws_msg.to_string().into());
+            for tx in conns.values_mut() {
+                let _ = tx.send(msg.clone()).await;
+            }
+        }
     }
     Ok(count)
 }
