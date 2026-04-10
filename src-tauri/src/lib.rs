@@ -136,6 +136,11 @@ async fn install_hooks() -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
+async fn install_copilot_hooks(project_dir: String) -> Result<String, String> {
+    hooks::install_copilot_hook_for_project(&project_dir)
+}
+
+#[tauri::command]
 async fn detect_tools() -> Result<Vec<String>, String> {
     Ok(hooks::detect_installed_tools())
 }
@@ -396,6 +401,7 @@ pub fn run() {
             get_config,
             update_config,
             install_hooks,
+            install_copilot_hooks,
             detect_tools,
             play_sound,
             get_platform_info,

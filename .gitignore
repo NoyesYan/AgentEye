@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Copilot CLI hooks (contains user-specific absolute paths)
+.github/hooks/

@@ -26,8 +26,15 @@ MCP Client → WebSocket (legacy compat) ─┘
 - `socket/mod.rs` — Named Pipe server (`\\.\pipe\agenteye`) + WebSocket server (port 14141)
 - `config/mod.rs` — Persistent config (`%APPDATA%/AgentEye/config.json`)
 - `sound/mod.rs` — Audio playback (rodio)
-- `hooks/mod.rs` — Hook installer (Python scripts for Claude/Codex/Gemini/Cursor)
+- `hooks/mod.rs` — Hook installer (Python scripts for Claude/Codex/Gemini/Cursor/Copilot CLI)
 - `platform/mod.rs` — Windows-specific: terminal focus, process detection
+
+### Copilot CLI Hooks (`.github/hooks/`)
+- Copilot CLI fires hooks automatically (no user approval needed, unlike MCP tools)
+- `agenteye.json` — Per-project hook config referencing `~/.agenteye/copilot_hook.py`
+- The hook script maps Copilot CLI events (stdin JSON) → AgentEye HookEvents → Named Pipe
+- Events: sessionStart, sessionEnd, userPromptSubmitted, preToolUse, postToolUse, errorOccurred
+- Install via: Settings → Install Hooks, or `invoke("install_copilot_hooks", { projectDir: "..." })`
 
 ### React Frontend (`src/`)
 - `components/notch/NotchPanel.tsx` — Main floating panel (compact pill + expanded view)
