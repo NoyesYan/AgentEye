@@ -15,7 +15,7 @@
         "label": "main",
         "title": "AgentEye",
         "width": 500,
-        "height": 80,
+        "height": 120,
         "decorations": false,
         "transparent": true,
         "shadow": false,

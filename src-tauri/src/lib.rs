@@ -243,7 +243,7 @@ pub fn run() {
             // Setup main window
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_background_color(Some(tauri::utils::config::Color(0, 0, 0, 0)));
-                let _ = window.set_ignore_cursor_events(true);
+                // Don't set cursor passthrough here — frontend manages it after mount
 
                 // Position window at top-center
                 if let Ok(Some(monitor)) = window.primary_monitor() {

@@ -1,36 +1,64 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { motion, AnimatePresence } from "framer-motion";
 import { useStore } from "../../store/useStore";
 import { CompactPill } from "./CompactPill";
 import { SessionRow } from "./SessionRow";
 import { ApprovalCard } from "../approval/ApprovalCard";
+import { SettingsPanel } from "../settings/SettingsPanel";
 
-const COMPACT_W = 320;
-const COMPACT_H = 48;
+const COMPACT_W = 340;
+const COMPACT_H = 56;
 const EXPANDED_W = 420;
 const MAX_EXPANDED_H = 520;
 
 export function NotchPanel() {
-  const { sessions, expanded, toggleExpanded } = useStore();
+  const { sessions, expanded, setExpanded, toggleExpanded } = useStore();
   const panelRef = useRef<HTMLDivElement>(null);
+  const autoCollapseRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [showSettings, setShowSettings] = useState(false);
 
   const liveSessions = sessions.filter((s) => s.status !== "completed");
   const approvalSession = sessions.find(
     (s) => s.status === "waitingForApproval" || s.status === "waitingForAnswer"
   );
+  const topSession = liveSessions[0] ?? null;
 
-  // Sync window size + cursor passthrough with Rust backend
+  // Auto-collapse when no live sessions for 5 seconds
   useEffect(() => {
-    const isInteractive = expanded || !!approvalSession;
+    if (autoCollapseRef.current) clearTimeout(autoCollapseRef.current);
+
+    if (expanded && liveSessions.length === 0 && !approvalSession) {
+      autoCollapseRef.current = setTimeout(() => {
+        setExpanded(false);
+      }, 5000);
+    }
+
+    return () => {
+      if (autoCollapseRef.current) clearTimeout(autoCollapseRef.current);
+    };
+  }, [expanded, liveSessions.length, approvalSession, setExpanded]);
+
+  // Handle Escape key to collapse
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && expanded) {
+        setExpanded(false);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [expanded, setExpanded]);
+
+  // Sync window size with Rust backend
+  useEffect(() => {
     const w = expanded ? EXPANDED_W : COMPACT_W;
-    // Measure actual content height when expanded
     const contentH = panelRef.current?.scrollHeight ?? COMPACT_H;
     const h = expanded ? Math.min(contentH + 16, MAX_EXPANDED_H) : COMPACT_H;
 
     invoke("resize_window", { width: w, height: h }).catch(() => {});
-    invoke("set_ignore_cursor", { ignore: !isInteractive }).catch(() => {});
-  }, [expanded, approvalSession, sessions.length]);
+    invoke("set_ignore_cursor", { ignore: false }).catch(() => {});
+  }, [expanded, approvalSession, liveSessions.length]);
 
   return (
     <motion.div
@@ -44,11 +72,12 @@ export function NotchPanel() {
       }}
       transition={{ type: "spring", stiffness: 400, damping: 30 }}
       style={{
-        margin: "0 auto",
+        margin: "4px auto 0",
         borderRadius: expanded ? 20 : 24,
-        background: "rgba(24, 24, 27, 0.92)",
+        background: "rgba(24, 24, 27, 0.95)",
         backdropFilter: "blur(20px)",
-        border: "1px solid rgba(255, 255, 255, 0.08)",
+        border: "1px solid rgba(255, 255, 255, 0.1)",
+        boxShadow: "0 4px 24px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.3)",
         overflow: "hidden",
         cursor: "default",
       }}
@@ -58,6 +87,7 @@ export function NotchPanel() {
         sessionCount={liveSessions.length}
         hasApproval={!!approvalSession}
         expanded={expanded}
+        topSession={topSession}
         onToggle={toggleExpanded}
       />
 
@@ -81,14 +111,33 @@ export function NotchPanel() {
 
             {/* Session list */}
             {liveSessions.length > 0 ? (
-              <div className="px-3 pb-3 flex flex-col gap-1.5 max-h-80 overflow-y-auto">
+              <div className="px-3 pb-2 flex flex-col gap-1.5 max-h-80 overflow-y-auto">
                 {liveSessions.map((session) => (
                   <SessionRow key={session.id} session={session} />
                 ))}
               </div>
-            ) : (
-              <div className="px-4 pb-4 text-center text-zinc-500 text-xs">
-                No active sessions
+            ) : !showSettings ? (
+              <div className="px-4 pb-3 text-center text-zinc-500 text-xs">
+                No active sessions — listening for agents...
+              </div>
+            ) : null}
+
+            {/* Settings panel */}
+            <AnimatePresence>
+              {showSettings && (
+                <SettingsPanel onClose={() => setShowSettings(false)} />
+              )}
+            </AnimatePresence>
+
+            {/* Footer with settings toggle */}
+            {!showSettings && (
+              <div className="flex items-center justify-center px-3 pb-2">
+                <button
+                  onClick={() => setShowSettings(true)}
+                  className="text-zinc-600 hover:text-zinc-400 text-xs transition-colors flex items-center gap-1"
+                >
+                  <span>⚙</span> Settings
+                </button>
               </div>
             )}
           </motion.div>
