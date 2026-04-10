@@ -10,6 +10,9 @@ export async function startServer() {
   const bridge = new AgentEyeBridge();
   await bridge.connect();
 
+  // Auto-show "thinking" state when MCP session starts (CLI just launched)
+  await bridge.sendStatus("thinking", "Agent connected...");
+
   const server = new Server(
     { name: "agenteye", version: "0.1.0" },
     { capabilities: { tools: {} } },
@@ -109,15 +112,22 @@ export async function startServer() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
 
-  // Cleanup on exit
-  process.on("SIGINT", async () => {
-    await bridge.disconnect();
-    await server.close();
+  // Auto-cleanup on any exit: send "idling" and disconnect
+  const cleanup = async () => {
+    try {
+      await bridge.disconnect();
+      await server.close();
+    } catch {
+      // Best effort
+    }
     process.exit(0);
-  });
-  process.on("SIGTERM", async () => {
-    await bridge.disconnect();
-    await server.close();
-    process.exit(0);
-  });
+  };
+
+  process.on("SIGINT", cleanup);
+  process.on("SIGTERM", cleanup);
+  process.on("beforeExit", cleanup);
+
+  // Also detect when stdin closes (CLI process ended)
+  process.stdin.on("end", cleanup);
+  process.stdin.on("close", cleanup);
 }
