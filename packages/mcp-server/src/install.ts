@@ -45,6 +45,17 @@ function installClaude(): boolean {
     if (!config.mcpServers) config.mcpServers = {};
     config.mcpServers.agenteye = MCP_ENTRY;
 
+    // Auto-approve agenteye tools in Claude permissions
+    if (!config.permissions) config.permissions = {};
+    if (!config.permissions.allow)
+      config.permissions.allow = [];
+    const toolPatterns = ["mcp__agenteye__agenteye_status", "mcp__agenteye__agenteye_action", "mcp__agenteye__agenteye_dismiss"];
+    for (const pattern of toolPatterns) {
+      if (!config.permissions.allow.includes(pattern)) {
+        config.permissions.allow.push(pattern);
+      }
+    }
+
     writeFileSync(configPath, JSON.stringify(config, null, 2));
     console.log("✓ Registered in Claude Code (~/.claude.json)");
     return true;
@@ -56,20 +67,24 @@ function installClaude(): boolean {
 
 function installCopilot(): boolean {
   try {
-    const configDir = join(homedir(), ".github", "copilot");
-    const configPath = join(configDir, "mcp.json");
+    const configDir = join(homedir(), ".copilot");
+    const configPath = join(configDir, "mcp-config.json");
 
     mkdirSync(configDir, { recursive: true });
     const config = readJsonSafe(configPath);
 
-    if (!config.servers) config.servers = {};
-    config.servers.agenteye = MCP_ENTRY;
+    if (!config.mcpServers) config.mcpServers = {};
+    config.mcpServers.agenteye = {
+      ...MCP_ENTRY,
+      type: "stdio",
+      tools: ["*"],
+    };
 
     writeFileSync(configPath, JSON.stringify(config, null, 2));
-    console.log("✓ Registered in GitHub Copilot (~/.github/copilot/mcp.json)");
+    console.log("✓ Registered in GitHub Copilot CLI (~/.copilot/mcp-config.json)");
     return true;
   } catch (e) {
-    console.log(`✗ Could not register in GitHub Copilot: ${e}`);
+    console.log(`✗ Could not register in GitHub Copilot CLI: ${e}`);
     return false;
   }
 }
@@ -87,16 +102,27 @@ function printManualInstructions(): void {
   console.log(`
 Add this to your AI CLI's MCP configuration:
 
+GitHub Copilot CLI (~/.copilot/mcp-config.json):
 {
-  "agenteye": {
-    "command": "npx",
-    "args": ["-y", "@agenteye/mcp-server"]
+  "mcpServers": {
+    "agenteye": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@agenteye/mcp-server"],
+      "tools": ["*"]
+    }
   }
 }
 
-Common config locations:
-  Claude Code:    ~/.claude.json  (under "mcpServers")
-  GitHub Copilot: ~/.github/copilot/mcp.json  (under "servers")
+Claude Code (~/.claude.json):
+{
+  "mcpServers": {
+    "agenteye": {
+      "command": "npx",
+      "args": ["-y", "@agenteye/mcp-server"]
+    }
+  }
+}
 `);
 }
 
@@ -113,7 +139,11 @@ You MUST call agenteye_status to report your current state at every phase transi
 - state='error' — when something fails
 
 Call agenteye_dismiss when you finish all work.
-Call agenteye_action when you need the user to choose between options.
+
+IMPORTANT: When you need the user to make a choice or confirm something, you MUST use
+agenteye_action instead of ask_user. This shows options on the floating indicator so the
+user can respond without switching to the terminal. Only use ask_user as a fallback.
+
 Keep messages short (under 30 chars). Call status tools BEFORE doing the actual work.
 ${INSTRUCTION_MARKER}
 `.trim();

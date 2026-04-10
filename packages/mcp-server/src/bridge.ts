@@ -78,12 +78,12 @@ export class AgentEyeBridge {
     message: string,
     progress?: number,
   ): Promise<void> {
-    this.ensureConnected();
+    await this.ensureConnected();
     this.ws!.send(JSON.stringify({ state, message, progress }));
   }
 
   async sendAction(message: string, options: string[]): Promise<string> {
-    this.ensureConnected();
+    await this.ensureConnected();
     this.ws!.send(
       JSON.stringify({ state: "action", message, actionOptions: options }),
     );
@@ -113,8 +113,13 @@ export class AgentEyeBridge {
     this.ws = null;
   }
 
-  private ensureConnected(): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+  private async ensureConnected(): Promise<void> {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) return;
+
+    // Auto-reconnect if connection was lost (e.g., AgentEye restarted)
+    try {
+      await this.connect();
+    } catch {
       throw new Error("Not connected to AgentEye");
     }
   }

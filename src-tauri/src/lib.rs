@@ -140,6 +140,8 @@ pub fn run() {
             app.global_shortcut().register("CmdOrCtrl+Shift+E").ok();
 
             if let Some(window) = app.get_webview_window("main") {
+                // Force transparent background to prevent gray frame on Windows
+                let _ = window.set_background_color(Some(tauri::utils::config::Color(0, 0, 0, 0)));
                 let _ = window.set_ignore_cursor_events(true);
 
                 // Center the fixed-size window on primary monitor
