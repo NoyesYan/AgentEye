@@ -28,14 +28,34 @@ pub async fn start_ws_server(
     connections: WsConnections,
 ) {
     let addr = "127.0.0.1:14141";
-    let listener = match TcpListener::bind(addr).await {
-        Ok(l) => {
-            info!("WebSocket server listening on {addr}");
-            l
-        }
-        Err(e) => {
-            error!("Failed to bind WebSocket server on {addr}: {e}");
-            return;
+
+    // Retry binding with backoff — handles port still held by a dying instance
+    let listener = {
+        let mut attempts = 0;
+        loop {
+            match TcpListener::bind(addr).await {
+                Ok(l) => {
+                    info!("WebSocket server listening on {addr}");
+                    break l;
+                }
+                Err(e) => {
+                    attempts += 1;
+                    if attempts >= 5 {
+                        error!(
+                            "Failed to bind WebSocket on {addr} after {attempts} attempts: {e}. \
+                             Another AgentEye instance may be running."
+                        );
+                        // Notify the frontend about the port conflict
+                        let _ = app.emit(
+                            "server-error",
+                            "Port 14141 is in use. Another AgentEye instance may be running.",
+                        );
+                        return;
+                    }
+                    warn!("Port {addr} busy, retrying in 1s (attempt {attempts}/5): {e}");
+                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                }
+            }
         }
     };
 
