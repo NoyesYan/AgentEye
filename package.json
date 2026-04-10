@@ -1,0 +1,34 @@
+{
+  "name": "agenteye",
+  "version": "1.0.0",
+  "description": "Vibecoding 场景下的 Windows 端灵动岛式悬浮指示器",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "build": "electron-builder --win",
+    "test": "node scripts/test-client.js"
+  },
+  "keywords": ["vibecoding", "ai", "floating", "indicator", "dynamic-island", "windows"],
+  "author": "AgentEye",
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^41.0.0",
+    "electron-builder": "^26.8.1"
+  },
+  "build": {
+    "appId": "com.agenteye.app",
+    "productName": "AgentEye",
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

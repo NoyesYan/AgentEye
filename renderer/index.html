@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentEye</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!--
+    The entire UI lives inside #island.
+    CSS transitions on width/height create the "morph" effect.
+    The pill shape is achieved with border-radius: 999px / 50%.
+  -->
+  <div id="island">
+    <!-- Idle dot / activity dot (always visible) -->
+    <div id="dot"></div>
+
+    <!-- State label -->
+    <span id="label"></span>
+
+    <!-- Animated progress bar (only shown for generating / building) -->
+    <div id="progress-track">
+      <div id="progress-bar"></div>
+    </div>
+
+    <!-- Secondary info line (error detail / confirmation prompt) -->
+    <div id="detail"></div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

@@ -1,0 +1,214 @@
+/* ============================================================
+   AgentEye – Dynamic Island Style
+   ============================================================ */
+
+/* ---------- Reset & base ---------- */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  -webkit-app-region: drag; /* Allow dragging the window */
+  user-select: none;
+}
+
+/* ---------- Island container ---------- */
+#island {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+
+  /* Pill shape */
+  border-radius: 999px;
+  background: rgba(15, 15, 20, 0.92);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+
+  /* Box shadow gives depth like a hardware notch */
+  box-shadow:
+    0 0 0 1px rgba(255,255,255,0.06),
+    0 8px 32px rgba(0,0,0,0.55),
+    0 2px 8px rgba(0,0,0,0.40);
+
+  /* Morph dimensions – JS toggles these CSS custom properties */
+  width: var(--island-w, 140px);
+  height: var(--island-h, 36px);
+
+  /* Smooth morph transition */
+  transition:
+    width 0.45s cubic-bezier(0.34, 1.56, 0.64, 1),
+    height 0.45s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.35s ease,
+    box-shadow 0.35s ease;
+
+  overflow: hidden;
+  cursor: default;
+  -webkit-app-region: drag;
+}
+
+/* Bring content above backdrop */
+#island > * {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- State dot ---------- */
+#dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #444;
+  flex-shrink: 0;
+  transition: background 0.3s ease, box-shadow 0.3s ease, transform 0.3s ease;
+}
+
+/* ---------- Label ---------- */
+#label {
+  font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255,255,255,0.85);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 300px;
+  transition: color 0.3s ease, opacity 0.3s ease;
+  opacity: 0;
+}
+
+/* ---------- Progress track ---------- */
+#progress-track {
+  display: none;
+  width: 80px;
+  height: 3px;
+  background: rgba(255,255,255,0.12);
+  border-radius: 99px;
+  overflow: hidden;
+  transition: width 0.4s ease;
+}
+
+#progress-bar {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #4f8cff, #a78bfa);
+  transition: width 0.4s ease;
+}
+
+/* ---------- Detail / secondary line ---------- */
+#detail {
+  display: none;
+  font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 10px;
+  color: rgba(255,255,255,0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
+/* ============================================================
+   STATE THEMES
+   ============================================================ */
+
+/* ---- idle ---- */
+.state-idle #dot {
+  background: #555;
+  animation: pulse-idle 3s ease-in-out infinite;
+}
+.state-idle #label {
+  opacity: 0.55;
+  color: rgba(255,255,255,0.55);
+}
+
+/* ---- generating ---- */
+.state-generating #dot {
+  background: #818cf8;
+  box-shadow: 0 0 8px 2px rgba(129,140,248,0.7);
+  animation: pulse-dot 1.2s ease-in-out infinite;
+}
+.state-generating #label { color: #c7d2fe; opacity: 1; }
+.state-generating #progress-track { display: block; }
+.state-generating #progress-bar {
+  background: linear-gradient(90deg, #6366f1, #a78bfa, #818cf8);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s linear infinite;
+}
+
+/* ---- building ---- */
+.state-building #dot {
+  background: #fbbf24;
+  box-shadow: 0 0 8px 2px rgba(251,191,36,0.6);
+  animation: spin-dot 1s linear infinite;
+}
+.state-building #label { color: #fde68a; opacity: 1; }
+.state-building #progress-track { display: block; }
+.state-building #progress-bar {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+  background-size: 200% 100%;
+  animation: shimmer 1s linear infinite;
+}
+
+/* ---- error ---- */
+.state-error #dot {
+  background: #f87171;
+  box-shadow: 0 0 10px 3px rgba(248,113,113,0.7);
+  animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+}
+.state-error #label { color: #fca5a5; opacity: 1; }
+.state-error #detail { display: block; color: rgba(252,165,165,0.7); }
+
+/* ---- waiting ---- */
+.state-waiting #dot {
+  background: #34d399;
+  box-shadow: 0 0 8px 2px rgba(52,211,153,0.6);
+  animation: pulse-dot 0.9s ease-in-out infinite;
+}
+.state-waiting #label { color: #6ee7b7; opacity: 1; }
+.state-waiting #detail { display: block; color: rgba(110,231,183,0.7); }
+
+/* ============================================================
+   KEYFRAMES
+   ============================================================ */
+
+@keyframes pulse-idle {
+  0%, 100% { opacity: 0.4; transform: scale(1); }
+  50%       { opacity: 0.8; transform: scale(1.15); }
+}
+
+@keyframes pulse-dot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50%       { transform: scale(1.3); opacity: 0.7; }
+}
+
+@keyframes spin-dot {
+  0%   { transform: rotate(0deg) scale(1); }
+  50%  { transform: rotate(180deg) scale(0.85); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes shake {
+  10%, 90%  { transform: translate3d(-1px,0,0); }
+  20%, 80%  { transform: translate3d(2px,0,0); }
+  30%, 50%, 70% { transform: translate3d(-3px,0,0); }
+  40%, 60% { transform: translate3d(3px,0,0); }
+}
