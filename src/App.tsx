@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import DynamicIsland from "./components/DynamicIsland";
 import type { AgentPayload, AgentState } from "./types";
 
-// Map states to whether mouse should pass through
+// States where mouse should pass through the window
 const PASSTHROUGH_STATES: Record<AgentState, boolean> = {
   idling: true,
   thinking: true,
@@ -12,16 +12,6 @@ const PASSTHROUGH_STATES: Record<AgentState, boolean> = {
   action: false,
   success: true,
   error: false,
-};
-
-// Size lookup — must match DynamicIsland's STATE_SIZES + padding
-const STATE_WINDOW_SIZES: Record<AgentState, { width: number; height: number }> = {
-  idling:    { width: 140,  height: 20 },
-  thinking:  { width: 280,  height: 52 },
-  executing: { width: 340,  height: 56 },
-  action:    { width: 380,  height: 180 },
-  success:   { width: 280,  height: 52 },
-  error:     { width: 320,  height: 56 },
 };
 
 const DEFAULT_PAYLOAD: AgentPayload = {
@@ -32,14 +22,21 @@ const DEFAULT_PAYLOAD: AgentPayload = {
 function App() {
   const [payload, setPayload] = useState<AgentPayload>(DEFAULT_PAYLOAD);
 
-  const syncWindow = useCallback(async (state: AgentState) => {
-    const size = STATE_WINDOW_SIZES[state];
-    const ignore = PASSTHROUGH_STATES[state];
+  const syncPassthrough = useCallback(async (state: AgentState) => {
     try {
-      await invoke("resize_window", { width: size.width, height: size.height });
-      await invoke("set_ignore_cursor", { ignore });
+      await invoke("set_ignore_cursor", { ignore: PASSTHROUGH_STATES[state] });
     } catch (e) {
-      console.error("Window sync error:", e);
+      console.error("Passthrough sync error:", e);
+    }
+  }, []);
+
+  const handleAction = useCallback(async (choice: string) => {
+    try {
+      await invoke("send_ws_response", {
+        message: JSON.stringify({ type: "action_response", choice }),
+      });
+    } catch (e) {
+      console.error("Action response error:", e);
     }
   }, []);
 
@@ -49,14 +46,13 @@ function App() {
     const unlisten = listen<AgentPayload>("agent-state", (event) => {
       const incoming = event.payload;
       setPayload(incoming);
-      syncWindow(incoming.state);
+      syncPassthrough(incoming.state);
 
-      // Auto-reset success to idling after 3 seconds
       if (autoResetTimer) clearTimeout(autoResetTimer);
       if (incoming.state === "success") {
         autoResetTimer = setTimeout(() => {
           setPayload(DEFAULT_PAYLOAD);
-          syncWindow("idling");
+          syncPassthrough("idling");
         }, 3000);
       }
     });
@@ -65,9 +61,9 @@ function App() {
       unlisten.then((fn) => fn());
       if (autoResetTimer) clearTimeout(autoResetTimer);
     };
-  }, [syncWindow]);
+  }, [syncPassthrough]);
 
-  return <DynamicIsland payload={payload} />;
+  return <DynamicIsland payload={payload} onAction={handleAction} />;
 }
 
 export default App;

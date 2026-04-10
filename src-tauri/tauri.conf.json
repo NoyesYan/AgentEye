@@ -14,15 +14,15 @@
       {
         "label": "main",
         "title": "AgentEye",
-        "width": 220,
-        "height": 44,
+        "width": 400,
+        "height": 220,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "resizable": false,
         "center": false,
-        "x": 860,
+        "x": 760,
         "y": 0
       }
     ],

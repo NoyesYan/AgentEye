@@ -1,9 +1,11 @@
-use futures_util::StreamExt;
+use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
+use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::net::TcpListener;
-use tokio_tungstenite::accept_async;
+use tokio::sync::Mutex;
+use tokio_tungstenite::{accept_async, tungstenite::Message};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct AgentPayload {
@@ -15,42 +17,54 @@ struct AgentPayload {
     log: Option<String>,
 }
 
-/// Resize the main window to fit the current state
-#[tauri::command]
-async fn resize_window(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
-    let window = app.get_webview_window("main").ok_or("window not found")?;
-    let size = tauri::LogicalSize::new(width, height);
-    window.set_size(size).map_err(|e| e.to_string())?;
+type WsSink = futures_util::stream::SplitSink<
+    tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
+    Message,
+>;
 
-    // Re-center horizontally on the primary monitor
-    if let Ok(monitor) = window.primary_monitor() {
-        if let Some(monitor) = monitor {
-            let screen_width = monitor.size().width as f64 / monitor.scale_factor();
-            let x = ((screen_width - width) / 2.0) as i32;
-            window
-                .set_position(tauri::LogicalPosition::new(x, 0))
-                .map_err(|e| e.to_string())?;
-        }
-    }
-    Ok(())
+struct AppState {
+    ws_writer: Arc<Mutex<Option<WsSink>>>,
 }
 
 /// Toggle click-through (mouse passthrough) on the main window
 #[tauri::command]
 async fn set_ignore_cursor(app: AppHandle, ignore: bool) -> Result<(), String> {
     let window = app.get_webview_window("main").ok_or("window not found")?;
-    window.set_ignore_cursor_events(ignore).map_err(|e| e.to_string())?;
+    window
+        .set_ignore_cursor_events(ignore)
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
-async fn start_ws_server(app: AppHandle) {
+/// Send a response back through the active WebSocket connection
+#[tauri::command]
+async fn send_ws_response(
+    state: tauri::State<'_, AppState>,
+    message: String,
+) -> Result<(), String> {
+    let mut guard = state.ws_writer.lock().await;
+    if let Some(writer) = guard.as_mut() {
+        writer
+            .send(Message::Text(message.into()))
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    } else {
+        Err("No active WebSocket connection".into())
+    }
+}
+
+async fn start_ws_server(app: AppHandle, ws_writer: Arc<Mutex<Option<WsSink>>>) {
     let addr: SocketAddr = "127.0.0.1:14141".parse().unwrap();
-    let listener = TcpListener::bind(&addr).await.expect("Failed to bind WebSocket server");
+    let listener = TcpListener::bind(&addr)
+        .await
+        .expect("Failed to bind WebSocket server");
     println!("AgentEye WebSocket server listening on ws://{}", addr);
 
     loop {
         if let Ok((stream, peer)) = listener.accept().await {
             let app_handle = app.clone();
+            let writer_ref = ws_writer.clone();
             tokio::spawn(async move {
                 println!("New WebSocket connection from: {}", peer);
                 let ws_stream = match accept_async(stream).await {
@@ -61,7 +75,9 @@ async fn start_ws_server(app: AppHandle) {
                     }
                 };
 
-                let (_write, mut read) = ws_stream.split();
+                let (write, mut read) = ws_stream.split();
+                *writer_ref.lock().await = Some(write);
+
                 while let Some(msg) = read.next().await {
                     match msg {
                         Ok(msg) if msg.is_text() => {
@@ -83,6 +99,8 @@ async fn start_ws_server(app: AppHandle) {
                         _ => {}
                     }
                 }
+
+                *writer_ref.lock().await = None;
                 println!("WebSocket connection closed: {}", peer);
             });
         }
@@ -91,18 +109,27 @@ async fn start_ws_server(app: AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let ws_writer: Arc<Mutex<Option<WsSink>>> = Arc::new(Mutex::new(None));
+    let ws_writer_for_setup = ws_writer.clone();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![resize_window, set_ignore_cursor])
-        .setup(|app| {
-            // Set initial mouse passthrough
+        .manage(AppState { ws_writer })
+        .invoke_handler(tauri::generate_handler![set_ignore_cursor, send_ws_response])
+        .setup(move |app| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_ignore_cursor_events(true);
+
+                // Center the fixed-size window on primary monitor
+                if let Ok(Some(monitor)) = window.primary_monitor() {
+                    let screen_w = monitor.size().width as f64 / monitor.scale_factor();
+                    let x = ((screen_w - 400.0) / 2.0) as i32;
+                    let _ = window.set_position(tauri::LogicalPosition::new(x, 0));
+                }
             }
 
-            // Start WebSocket server in background
             let app_handle = app.handle().clone();
-            tauri::async_runtime::spawn(start_ws_server(app_handle));
+            tauri::async_runtime::spawn(start_ws_server(app_handle, ws_writer_for_setup));
 
             Ok(())
         })
