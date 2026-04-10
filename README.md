@@ -16,8 +16,16 @@ pnpm tauri build      # 构建发布版本
 node scripts/simulate.mjs   # 运行模拟脚本，测试所有状态流转
 ```
 
+## 功能特性
+
+- **灵动岛动画** — 参考 Apple Dynamic Island，纯黑药丸形态，弹性 spring 过渡
+- **6 种状态** — idling / thinking / executing / action / success / error
+- **双向 WebSocket** — 不仅接收状态，Action 按钮点击也能回传给 CLI/Agent
+- **全局快捷键** — `Ctrl+Shift+E` 切换显示/隐藏
+- **鼠标穿透** — 非交互状态下自动穿透，不干扰正常操作
+
 ## 技术栈
 
-- **Tauri v2 (Rust)** — 窗口管理 + WebSocket Server
+- **Tauri v2 (Rust)** — 窗口管理 + WebSocket Server + 全局快捷键
 - **React + TypeScript** — 前端 UI
-- **Framer Motion** — 弹性动画引擎
+- **Framer Motion** — 弹性动画引擎（stiffness: 110, damping: 12）
