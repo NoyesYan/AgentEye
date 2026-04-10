@@ -243,7 +243,6 @@ pub fn run() {
             // Setup main window
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_background_color(Some(tauri::utils::config::Color(0, 0, 0, 0)));
-                // Don't set cursor passthrough here — frontend manages it after mount
 
                 // Position window at top-center
                 if let Ok(Some(monitor)) = window.primary_monitor() {
@@ -251,6 +250,10 @@ pub fn run() {
                     let x = ((screen_w - 500.0) / 2.0) as i32;
                     let _ = window.set_position(tauri::LogicalPosition::new(x, 0));
                 }
+
+                // Show the window after positioning
+                let _ = window.show();
+                let _ = window.set_focus();
             }
 
             // Build system tray
