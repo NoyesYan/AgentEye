@@ -26,6 +26,16 @@ export function NotchPanel() {
   );
   const topSession = liveSessions[0] ?? null;
 
+  // Listen for tray "Settings" menu event
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen("open-settings", () => {
+      setExpanded(true);
+      setShowSettings(true);
+    }).then((fn) => { unlisten = fn; });
+    return () => { unlisten?.(); };
+  }, [setExpanded]);
+
   // Auto-collapse when no live sessions for 5 seconds
   useEffect(() => {
     if (autoCollapseRef.current) clearTimeout(autoCollapseRef.current);

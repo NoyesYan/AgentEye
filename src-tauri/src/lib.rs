@@ -13,6 +13,7 @@ use tauri::{
     tray::TrayIconBuilder,
     AppHandle, Emitter, Manager,
 };
+use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, ShortcutState};
 use tokio::sync::Mutex;
 use tokio_tungstenite::tungstenite::Message;
@@ -98,9 +99,18 @@ async fn get_config(
 
 #[tauri::command]
 async fn update_config(
+    app: AppHandle,
     state: tauri::State<'_, AppState>,
     new_config: config::AppConfig,
 ) -> Result<(), String> {
+    // Sync autostart with OS
+    let autostart = app.autolaunch();
+    if new_config.general.launch_at_login {
+        let _ = autostart.enable();
+    } else {
+        let _ = autostart.disable();
+    }
+
     config::save_config(&new_config)?;
     let mut config = state.config.lock().await;
     *config = new_config;
@@ -361,6 +371,8 @@ pub fn run() {
             // Build system tray
             let toggle_item = MenuItemBuilder::with_id("toggle", "Toggle Panel")
                 .build(app)?;
+            let settings_item = MenuItemBuilder::with_id("settings", "Settings")
+                .build(app)?;
             let install_hooks_item =
                 MenuItemBuilder::with_id("install_hooks", "Install Hooks")
                     .build(app)?;
@@ -370,6 +382,7 @@ pub fn run() {
             let tray_menu = MenuBuilder::new(app)
                 .item(&toggle_item)
                 .separator()
+                .item(&settings_item)
                 .item(&install_hooks_item)
                 .separator()
                 .item(&quit_item)
@@ -389,6 +402,14 @@ pub fn run() {
                                 let _ = window.set_focus();
                             }
                         }
+                    }
+                    "settings" => {
+                        // Show window and emit event to open settings panel
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                        let _ = app.emit("open-settings", ());
                     }
                     "install_hooks" => {
                         let _ = hooks::install_all();
