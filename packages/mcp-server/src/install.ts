@@ -12,10 +12,17 @@ const MCP_ENTRY = {
   args: ["-y", "@agenteye/mcp-server"],
 };
 
+// Marker used to detect and update injected instruction blocks
+const INSTRUCTION_MARKER = "<!-- agenteye-auto -->";
+
 export async function install(): Promise<void> {
   console.log("AgentEye MCP Server — Auto-registering...\n");
 
-  const results = [installClaude(), installCopilot()];
+  const results = [
+    installClaude(),
+    installCopilot(),
+    injectClaudeInstructions(),
+  ];
   const ok = results.filter(Boolean).length;
 
   if (ok > 0) {
@@ -91,4 +98,60 @@ Common config locations:
   Claude Code:    ~/.claude.json  (under "mcpServers")
   GitHub Copilot: ~/.github/copilot/mcp.json  (under "servers")
 `);
+}
+
+const AGENTEYE_INSTRUCTIONS = `
+${INSTRUCTION_MARKER}
+## AgentEye Status Reporting
+
+You have access to AgentEye, a floating status indicator visible to the user.
+You MUST call agenteye_status to report your current state at every phase transition:
+
+- state='thinking' — when you start analyzing, planning, or reasoning
+- state='executing' — when you run commands, write code, or make changes
+- state='success' — when a task completes successfully
+- state='error' — when something fails
+
+Call agenteye_dismiss when you finish all work.
+Call agenteye_action when you need the user to choose between options.
+Keep messages short (under 30 chars). Call status tools BEFORE doing the actual work.
+${INSTRUCTION_MARKER}
+`.trim();
+
+/**
+ * Inject AgentEye instructions into Claude Code's global CLAUDE.md.
+ * Uses markers so re-running install updates rather than duplicates.
+ */
+function injectClaudeInstructions(): boolean {
+  try {
+    const claudeDir = join(homedir(), ".claude");
+    mkdirSync(claudeDir, { recursive: true });
+    const mdPath = join(claudeDir, "CLAUDE.md");
+
+    let content = "";
+    if (existsSync(mdPath)) {
+      content = readFileSync(mdPath, "utf-8");
+    }
+
+    // Check if already injected — replace the existing block
+    if (content.includes(INSTRUCTION_MARKER)) {
+      const regex = new RegExp(
+        `${escapeRegExp(INSTRUCTION_MARKER)}[\\s\\S]*?${escapeRegExp(INSTRUCTION_MARKER)}`,
+      );
+      content = content.replace(regex, AGENTEYE_INSTRUCTIONS);
+    } else {
+      content = content.trimEnd() + "\n\n" + AGENTEYE_INSTRUCTIONS + "\n";
+    }
+
+    writeFileSync(mdPath, content.trimStart());
+    console.log("✓ Injected instructions into ~/.claude/CLAUDE.md");
+    return true;
+  } catch (e) {
+    console.log(`✗ Could not inject Claude instructions: ${e}`);
+    return false;
+  }
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

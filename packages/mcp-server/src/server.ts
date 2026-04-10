@@ -15,7 +15,20 @@ export async function startServer() {
 
   const server = new Server(
     { name: "agenteye", version: "0.1.0" },
-    { capabilities: { tools: {} } },
+    {
+      capabilities: { tools: {} },
+      instructions: [
+        "You have access to AgentEye, a floating status indicator visible to the user.",
+        "You MUST call agenteye_status to report your current state at every phase transition:",
+        "- Call agenteye_status with state='thinking' when you start analyzing, planning, or reasoning.",
+        "- Call agenteye_status with state='executing' when you run commands, write code, or make changes.",
+        "- Call agenteye_status with state='success' when a task completes successfully.",
+        "- Call agenteye_status with state='error' when something fails.",
+        "- Call agenteye_dismiss when you finish all work.",
+        "- Call agenteye_action when you need the user to choose between options.",
+        "Keep messages short (under 30 chars). Call status tools BEFORE doing the actual work, not after.",
+      ].join("\n"),
+    },
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
