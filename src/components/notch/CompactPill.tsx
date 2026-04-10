@@ -7,7 +7,7 @@ import {
   Loader2,
 } from "lucide-react";
 import type { Session } from "../../types";
-import { SOURCE_LABELS } from "../../types";
+import { SOURCE_LABELS, STATUS_COLORS } from "../../types";
 
 interface CompactPillProps {
   sessionCount: number;
@@ -25,10 +25,10 @@ export function CompactPill({
   onToggle,
 }: CompactPillProps) {
   const statusColor = hasApproval
-    ? "#f97316"
+    ? STATUS_COLORS.waitingForApproval
     : sessionCount > 0
-      ? "#3b82f6"
-      : "#22c55e";
+      ? STATUS_COLORS.inProgress
+      : STATUS_COLORS.idle;
 
   // Build the summary text for the compact pill
   const summaryText = (() => {

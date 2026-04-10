@@ -46,21 +46,24 @@ export function ApprovalCard({ session }: ApprovalCardProps) {
       <div className="flex gap-2">
         <button
           onClick={() => approvePermission(session.id, "deny")}
-          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-medium transition-colors"
+          aria-label="Deny permission"
+          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/30 active:bg-red-600/40 text-red-400 text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-red-500"
         >
           <X size={12} />
           Deny
         </button>
         <button
           onClick={() => approvePermission(session.id, "allow")}
-          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors"
+          aria-label="Allow permission"
+          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-blue-400"
         >
           <Check size={12} />
           Allow
         </button>
         <button
           onClick={() => approvePermission(session.id, "always")}
-          className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 text-xs font-medium transition-colors"
+          aria-label="Always allow this tool"
+          className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 text-zinc-400 text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-zinc-500"
           title="Always allow this tool"
         >
           <Infinity size={12} />

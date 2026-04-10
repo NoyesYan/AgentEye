@@ -45,8 +45,8 @@ export const useStore = create<AppStore>((set, get) => ({
     try {
       const sessions = await invoke<Session[]>("get_sessions");
       set({ sessions });
-    } catch (e) {
-      console.error("Failed to refresh sessions:", e);
+    } catch {
+      // Silently ignore — polling will retry
     }
   },
 
@@ -55,7 +55,7 @@ export const useStore = create<AppStore>((set, get) => ({
       await invoke("approve_permission", { sessionId, decision });
       await get().refreshSessions();
     } catch (e) {
-      console.error("Failed to approve:", e);
+      if (import.meta.env.DEV) console.error("Failed to approve:", e);
     }
   },
 
@@ -64,7 +64,7 @@ export const useStore = create<AppStore>((set, get) => ({
       await invoke("answer_question", { sessionId, answer });
       await get().refreshSessions();
     } catch (e) {
-      console.error("Failed to answer:", e);
+      if (import.meta.env.DEV) console.error("Failed to answer:", e);
     }
   },
 
@@ -73,7 +73,7 @@ export const useStore = create<AppStore>((set, get) => ({
       const config = await invoke<AppConfig>("get_config");
       set({ config });
     } catch (e) {
-      console.error("Failed to load config:", e);
+      if (import.meta.env.DEV) console.error("Failed to load config:", e);
     }
   },
 
@@ -82,7 +82,7 @@ export const useStore = create<AppStore>((set, get) => ({
       await invoke("update_config", { newConfig: config });
       set({ config });
     } catch (e) {
-      console.error("Failed to update config:", e);
+      if (import.meta.env.DEV) console.error("Failed to update config:", e);
     }
   },
 

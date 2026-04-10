@@ -67,7 +67,8 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
         </div>
         <button
           onClick={onClose}
-          className="text-zinc-500 hover:text-zinc-300 transition-colors p-0.5 rounded hover:bg-zinc-800/50"
+          aria-label="Close settings"
+          className="text-zinc-500 hover:text-zinc-300 active:text-zinc-100 transition-colors p-0.5 rounded hover:bg-zinc-800/50 focus:outline-none focus:ring-1 focus:ring-zinc-500"
         >
           <X size={14} />
         </button>
@@ -79,10 +80,10 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-zinc-500 ${
               activeTab === tab.id
                 ? "bg-zinc-700/60 text-zinc-200"
-                : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/30"
+                : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/30 active:bg-zinc-800/50"
             }`}
           >
             {tab.icon}
@@ -348,7 +349,7 @@ function Toggle({
   return (
     <button
       onClick={() => onChange(!value)}
-      className={`relative w-8 h-4.5 rounded-full transition-colors ${
+      className={`relative w-8 h-4.5 rounded-full transition-colors focus:outline-none focus:ring-1 focus:ring-blue-400 ${
         value ? "bg-blue-600" : "bg-zinc-700"
       }`}
       style={{ minWidth: 32, height: 18 }}

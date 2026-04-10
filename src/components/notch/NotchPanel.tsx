@@ -99,12 +99,6 @@ export function NotchPanel() {
       style={{
         margin: "4px auto 0",
         borderRadius: expanded ? 20 : 24,
-        background: "rgba(24, 24, 27, 0.95)",
-        backdropFilter: "blur(20px)",
-        border: "1px solid rgba(255, 255, 255, 0.1)",
-        boxShadow: "0 4px 24px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.3)",
-        overflow: "hidden",
-        cursor: "default",
       }}
     >
       {/* Compact pill — always visible */}
@@ -164,7 +158,8 @@ export function NotchPanel() {
                   <div className="flex items-center justify-center px-3 pb-2">
                     <button
                       onClick={() => setShowSettings(true)}
-                      className="text-zinc-600 hover:text-zinc-400 text-xs transition-colors flex items-center gap-1"
+                      aria-label="Open settings"
+                      className="text-zinc-600 hover:text-zinc-400 active:text-zinc-300 text-xs transition-colors flex items-center gap-1 focus:outline-none focus:ring-1 focus:ring-zinc-500 rounded px-2 py-0.5"
                     >
                       <span>⚙</span> Settings
                     </button>

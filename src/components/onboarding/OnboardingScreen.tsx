@@ -73,7 +73,7 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
             </p>
             <button
               onClick={handleDetect}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors"
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-blue-400"
             >
               Get Started
               <ArrowRight size={12} />
@@ -129,7 +129,7 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
             <div className="flex gap-2">
               <button
                 onClick={handleSkip}
-                className="flex-1 px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-medium transition-colors"
+                className="flex-1 px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 text-zinc-300 text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-zinc-500"
               >
                 Skip
               </button>
@@ -137,7 +137,7 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
                 <button
                   onClick={handleInstall}
                   disabled={installing}
-                  className="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-zinc-700 text-white text-xs font-medium transition-colors"
+                  className="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:bg-zinc-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-blue-400"
                 >
                   {installing ? (
                     <Loader2 size={12} className="animate-spin" />
@@ -176,7 +176,7 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
 
             <button
               onClick={onComplete}
-              className="w-full px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition-colors"
+              className="w-full px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-blue-400"
             >
               Done
             </button>
