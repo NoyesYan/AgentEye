@@ -117,6 +117,14 @@ export const useStore = create<AppStore>((set, get) => ({
       invoke("play_sound", { name: "permission_request" }).catch(() => {});
     });
 
+    // Listen for global shortcut events from Rust
+    const unlisten3 = await listen("shortcut-approve-all", () => {
+      invoke("approve_all").catch(() => {});
+    });
+    const unlisten4 = await listen("shortcut-deny-all", () => {
+      invoke("deny_all").catch(() => {});
+    });
+
     // Polling fallback — refresh every 2 seconds
     const pollInterval = setInterval(() => {
       get().refreshSessions();
@@ -127,6 +135,8 @@ export const useStore = create<AppStore>((set, get) => ({
     return () => {
       unlisten1();
       unlisten2();
+      unlisten3();
+      unlisten4();
       clearInterval(pollInterval);
     };
   },

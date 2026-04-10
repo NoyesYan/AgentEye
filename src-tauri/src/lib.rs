@@ -166,6 +166,67 @@ async fn resize_window(app: AppHandle, width: f64, height: f64) -> Result<(), St
     Ok(())
 }
 
+#[tauri::command]
+async fn approve_all(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<u32, String> {
+    let mut store = state.store.lock().await;
+    let pending_ids: Vec<String> = store
+        .get_sessions()
+        .iter()
+        .filter(|s| s.status == sessions::SessionStatus::WaitingForApproval)
+        .map(|s| s.id.clone())
+        .collect();
+    let mut count = 0u32;
+    for id in &pending_ids {
+        let response = PermissionResponse {
+            behavior: "allow".to_string(),
+            reason: None,
+        };
+        if store.resolve_permission(id, response) {
+            count += 1;
+        }
+    }
+    if count > 0 {
+        let sessions = store.get_sessions();
+        drop(store);
+        let _ = app.emit("sessions-updated", &sessions);
+        state.sound.play("approval");
+    }
+    Ok(count)
+}
+
+#[tauri::command]
+async fn deny_all(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<u32, String> {
+    let mut store = state.store.lock().await;
+    let pending_ids: Vec<String> = store
+        .get_sessions()
+        .iter()
+        .filter(|s| s.status == sessions::SessionStatus::WaitingForApproval)
+        .map(|s| s.id.clone())
+        .collect();
+    let mut count = 0u32;
+    for id in &pending_ids {
+        let response = PermissionResponse {
+            behavior: "deny".to_string(),
+            reason: None,
+        };
+        if store.resolve_permission(id, response) {
+            count += 1;
+        }
+    }
+    if count > 0 {
+        let sessions = store.get_sessions();
+        drop(store);
+        let _ = app.emit("sessions-updated", &sessions);
+    }
+    Ok(count)
+}
+
 // ─── App Entry Point ───
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -205,9 +266,12 @@ pub fn run() {
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
-                    if event.state == ShortcutState::Pressed
-                        && shortcut.matches(Modifiers::CONTROL | Modifiers::SHIFT, Code::KeyE)
-                    {
+                    if event.state != ShortcutState::Pressed {
+                        return;
+                    }
+
+                    // Ctrl+Shift+V — Toggle panel visibility
+                    if shortcut.matches(Modifiers::CONTROL | Modifiers::SHIFT, Code::KeyV) {
                         if let Some(window) = app.get_webview_window("main") {
                             if window.is_visible().unwrap_or(false) {
                                 let _ = window.hide();
@@ -216,6 +280,16 @@ pub fn run() {
                                 let _ = window.set_focus();
                             }
                         }
+                    }
+
+                    // Ctrl+Shift+A — Approve all pending permissions
+                    if shortcut.matches(Modifiers::CONTROL | Modifiers::SHIFT, Code::KeyA) {
+                        let _ = app.emit("shortcut-approve-all", ());
+                    }
+
+                    // Ctrl+Shift+D — Deny all pending permissions
+                    if shortcut.matches(Modifiers::CONTROL | Modifiers::SHIFT, Code::KeyD) {
+                        let _ = app.emit("shortcut-deny-all", ());
                     }
                 })
                 .build(),
@@ -226,6 +300,8 @@ pub fn run() {
             get_sessions,
             approve_permission,
             answer_question,
+            approve_all,
+            deny_all,
             get_config,
             update_config,
             install_hooks,
@@ -237,8 +313,10 @@ pub fn run() {
             resize_window,
         ])
         .setup(move |app| {
-            // Register global shortcut
-            app.global_shortcut().register("CmdOrCtrl+Shift+E").ok();
+            // Register global shortcuts
+            app.global_shortcut().register("CmdOrCtrl+Shift+V").ok();
+            app.global_shortcut().register("CmdOrCtrl+Shift+A").ok();
+            app.global_shortcut().register("CmdOrCtrl+Shift+D").ok();
 
             // Setup main window
             if let Some(window) = app.get_webview_window("main") {
